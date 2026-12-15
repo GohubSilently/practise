@@ -1,0 +1,19 @@
+[project]
+name = "practise"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Vadim", email = "khalinvadim3@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "mypy>=2.4.1",
+]
+
+[project.scripts]
+practise = "practise:main"
+
+[build-system]
+requires = ["uv_build>=0.13.3,<0.14.0"]
+build-backend = "uv_build"
