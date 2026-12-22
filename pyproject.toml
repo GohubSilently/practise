@@ -11,6 +11,8 @@ dependencies = [
     "aiohttp>=3.14.5",
     "httpx>=0.29.0",
     "mypy>=2.4.1",
+    "selenium>=4.55.0",
+    "webdriver-manager>=4.1.2",
 ]
 
 [project.scripts]

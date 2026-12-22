@@ -1,64 +1,107 @@
-# ---------- 5. Асинхронный API-клиент (httpx.AsyncClient) ----------
+# ---------- 3. Page Object Model + явные ожидания ----------
 
-# Поднимаем локальный сервер, чтобы пример работал без внешней сети
+import urllib.parse
 
-import asyncio, json, threading
+from selenium import webdriver
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from selenium.webdriver.common.by import By
 
-import httpx
+from selenium.webdriver.support.ui import WebDriverWait
 
+from selenium.webdriver.support import expected_conditions as EC
 
-class Handler(BaseHTTPRequestHandler):
-
-    def do_GET(self):
-
-        body = json.dumps({"path": self.path, "status": "ok"}).encode()
-
-        self.send_response(200)
-
-        self.send_header("Content-Type", "application/json")
-
-        self.send_header("Content-Length", str(len(body)))
-
-        self.end_headers()
-
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-
-        pass
+from selenium.webdriver.firefox.options import Options
 
 
-server = HTTPServer(("127.0.0.1", 0), Handler)   # порт 0 = любой свободный
+# Локальная демо-страница: кнопка добавляет текст "welcome" с задержкой 1.5 c —
 
-port = server.server_address[1]
+# имитация AJAX, чтобы показать работу явного ожидания
 
-threading.Thread(target=server.serve_forever, daemon=True).start()
+DEMO_HTML = """
 
+<html><body>
 
-async def get_json(client, path):
+  <input id="username">
 
-    r = await client.get(f"http://127.0.0.1:{port}{path}")   # await — цикл не блокируется
+  <input id="password">
 
-    return r.json()
+  <button id="login" onclick="setTimeout(function(){document.getElementById('msg').innerText='welcome';}, 5000)">Go</button>
 
+  <div id="msg"></div>
 
-async def main():
+</body></html>
 
-    async with httpx.AsyncClient() as client:       # async with — корректное закрытие
+"""
 
-        results = await asyncio.gather(
-
-            *(get_json(client, f"/user/{i}") for i in range(5))
-
-        )
-
-    for r in results:
-
-        print(r)
+DEMO_URL = "data:text/html," + urllib.parse.quote(DEMO_HTML)
 
 
-asyncio.run(main())
 
-server.shutdown()
+class BasePage:
+
+    def __init__(self, driver):
+
+        self.driver = driver
+
+        self.wait = WebDriverWait(driver, 10)   # таймаут по умолчанию
+
+
+
+class LoginPage(BasePage):
+
+    USERNAME = (By.ID, "username")
+
+    PASSWORD = (By.ID, "password")
+
+    LOGIN_BTN = (By.ID, "login")
+
+    MSG = (By.ID, "msg")
+
+
+    def open(self):
+
+        self.driver.get(DEMO_URL)
+
+        return self
+
+
+    def login(self, username: str, password: str):
+
+        self.driver.find_element(*self.USERNAME).send_keys(username)
+
+        self.driver.find_element(*self.PASSWORD).send_keys(password)
+
+        # явное ожидание: ждём, пока кнопка станет кликабельной
+
+        self.wait.until(EC.element_to_be_clickable(self.LOGIN_BTN)).click()
+
+        return self                              # fluent-API
+
+
+    def welcome_message(self) -> str:
+
+        # явное ожидание появления текста "welcome" (сработает через ~1.5 c)
+
+        self.wait.until(EC.text_to_be_present_in_element(self.MSG, "welcome"))
+
+        return self.driver.find_element(*self.MSG).text
+
+
+
+opts = Options()
+
+# opts.add_argument("--headless")
+
+driver = webdriver.Firefox(options=opts)
+
+try:
+
+    page = LoginPage(driver)
+
+    page.open().login("admin", "secret")
+
+    print(page.welcome_message())   # welcome
+
+finally:
+
+    driver.quit()
