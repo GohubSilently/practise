@@ -1,107 +1,42 @@
-# ---------- 3. Page Object Model + явные ожидания ----------
+# ---------- 1. Фикстуры: scope + yield (setup/teardown) ----------
 
-import urllib.parse
+# Файл: test_fixtures.py
 
-from selenium import webdriver
-
-from selenium.webdriver.common.by import By
-
-from selenium.webdriver.support.ui import WebDriverWait
-
-from selenium.webdriver.support import expected_conditions as EC
-
-from selenium.webdriver.firefox.options import Options
+import pytest
 
 
-# Локальная демо-страница: кнопка добавляет текст "welcome" с задержкой 1.5 c —
+@pytest.fixture(scope="module")
 
-# имитация AJAX, чтобы показать работу явного ожидания
+def db():
 
-DEMO_HTML = """
+    """module-scope: создаётся один раз на модуль, yield — точка teardown."""
 
-<html><body>
+    print("\n[setup] открываю соединение с БД")
 
-  <input id="username">
+    conn = {"connected": True}
 
-  <input id="password">
+    yield conn                              # тест получает conn
 
-  <button id="login" onclick="setTimeout(function(){document.getElementById('msg').innerText='welcome';}, 5000)">Go</button>
-
-  <div id="msg"></div>
-
-</body></html>
-
-"""
-
-DEMO_URL = "data:text/html," + urllib.parse.quote(DEMO_HTML)
+    print("[teardown] закрываю соединение") # выполнится всегда, даже при падении
 
 
+@pytest.fixture
 
-class BasePage:
+def user(db):                               # фикстура зависит от db (scope шире — можно)
 
-    def __init__(self, driver):
-
-        self.driver = driver
-
-        self.wait = WebDriverWait(driver, 10)   # таймаут по умолчанию
+    return {"id": 1, "name": "anna"}
 
 
+def test_one(db, user):                     # запрашиваем фикстуры по имени
 
-class LoginPage(BasePage):
+    assert db["connected"] is True
 
-    USERNAME = (By.ID, "username")
-
-    PASSWORD = (By.ID, "password")
-
-    LOGIN_BTN = (By.ID, "login")
-
-    MSG = (By.ID, "msg")
+    assert user["name"] == "anna"
 
 
-    def open(self):
+def test_two(db):
 
-        self.driver.get(DEMO_URL)
-
-        return self
+    assert db["connected"] is True          # тот же conn, что в test_one (scope=module)
 
 
-    def login(self, username: str, password: str):
-
-        self.driver.find_element(*self.USERNAME).send_keys(username)
-
-        self.driver.find_element(*self.PASSWORD).send_keys(password)
-
-        # явное ожидание: ждём, пока кнопка станет кликабельной
-
-        self.wait.until(EC.element_to_be_clickable(self.LOGIN_BTN)).click()
-
-        return self                              # fluent-API
-
-
-    def welcome_message(self) -> str:
-
-        # явное ожидание появления текста "welcome" (сработает через ~1.5 c)
-
-        self.wait.until(EC.text_to_be_present_in_element(self.MSG, "welcome"))
-
-        return self.driver.find_element(*self.MSG).text
-
-
-
-opts = Options()
-
-# opts.add_argument("--headless")
-
-driver = webdriver.Firefox(options=opts)
-
-try:
-
-    page = LoginPage(driver)
-
-    page.open().login("admin", "secret")
-
-    print(page.welcome_message())   # welcome
-
-finally:
-
-    driver.quit()
+# Запуск: pytest test_fixtures.py -s   (флаг -s показывает print)
