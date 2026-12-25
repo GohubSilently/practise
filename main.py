@@ -1,42 +1,29 @@
-# ---------- 1. Фикстуры: scope + yield (setup/teardown) ----------
+# ---------- 5. WireMock: стаб + верификация через админ-API ----------
+# Требует запущенный WireMock. Подними его так:
+#   docker run -d -p 8080:8080 wiremock/wiremock:3x
+#   (или java -jar wiremock-standalone-3.x.jar --port 8080)
 
-# Файл: test_fixtures.py
-
-import pytest
-
-
-@pytest.fixture(scope="module")
-
-def db():
-
-    """module-scope: создаётся один раз на модуль, yield — точка teardown."""
-
-    print("\n[setup] открываю соединение с БД")
-
-    conn = {"connected": True}
-
-    yield conn                              # тест получает conn
-
-    print("[teardown] закрываю соединение") # выполнится всегда, даже при падении
+import requests
+WM = "http://localhost:8080"
+# 5a. Задаём стаб через POST /__admin/mappings
+stub = {
+    "request": {"method": "GET", "url": "/users/2"},
+    "response": {
+        "status": 200,
+        "jsonBody": {"id": 2, "first_name": "Janet"},
+        "headers": {"Content-Type": "application/json"},
+    },
+}
+r = requests.post(f"{WM}/__admin/mappings", json=stub, timeout=10)
+print(r.status_code)  # 201 — стаб создан
 
 
-@pytest.fixture
-
-def user(db):                               # фикстура зависит от db (scope шире — можно)
-
-    return {"id": 1, "name": "anna"}
+# 5b. Обычный запрос клиента теперь идёт в WireMock (реальный HTTP!)
+resp = requests.get(f"{WM}/users/2", timeout=10)
+print(resp.status_code, resp.json())  # 200 {'id': 2, 'first_name': 'Janet'}
 
 
-def test_one(db, user):                     # запрашиваем фикстуры по имени
-
-    assert db["connected"] is True
-
-    assert user["name"] == "anna"
-
-
-def test_two(db):
-
-    assert db["connected"] is True          # тот же conn, что в test_one (scope=module)
-
-
-# Запуск: pytest test_fixtures.py -s   (флаг -s показывает print)
+# 5c. Верификация: сколько раз дёрнули эндпоинт
+verify = {"method": "GET", "url": "/users/2"}
+r = requests.post(f"{WM}/__admin/requests/count", json=verify, timeout=10)
+print(r.json())  # {'count': 1} — проверили, что запрос реально был
